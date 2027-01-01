@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050407" />
+    <meta name="description" content="Fly around a black hole in your browser. Light is traced along real Kerr geodesics on the GPU." />
+    <title>Event Horizon</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Black hole. Drag to orbit, scroll to zoom."></canvas>
+
+    <main id="hud">
+      <header id="title">
+        <h1>Event Horizon</h1>
+        <p id="blurb"></p>
+      </header>
+
+      <div id="actions">
+        <div class="modes" role="group" aria-label="Mode">
+          <button id="mode-observe" aria-pressed="true">Observatory</button>
+          <button id="mode-flight" aria-pressed="false">Fly probe <kbd>F</kbd></button>
+        </div>
+        <button id="sound" aria-pressed="false">Sound off</button>
+        <label id="volume-box" hidden><span class="sr">Volume</span><input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
+        <button id="photo">Photo <kbd>P</kbd></button>
+        <button id="panel-toggle" aria-expanded="true" aria-controls="panel">Controls</button>
+      </div>
+
+      <section id="telemetry" aria-label="Telemetry">
+        <div class="clocks">
+          <div><h2 id="l-tau">Camera clock</h2><output id="t-tau">00:00:00</output></div>
+          <div><h2>Clock on Earth</h2><output id="t-far">00:00:00</output></div>
+        </div>
+        <p class="hour">1 h aboard = <output id="t-hour">1 h</output> on Earth</p>
+        <dl>
+          <div><dt id="l-r">Distance</dt><dd><output id="t-r">0</output> <span id="u-r">r<sub>s</sub></span></dd></div>
+          <div><dt>Speed</dt><dd><output id="t-v">0</output> % of c</dd></div>
+          <div><dt>Time dilation</dt><dd>×<output id="t-dil">1</output></dd></div>
+          <div><dt>Redshift z</dt><dd><output id="t-z">0</output></dd></div>
+          <div><dt>Frame rate</dt><dd><output id="t-fps">0</output> FPS</dd></div>
+        </dl>
+        <p id="alert" role="status"></p>
+      </section>
+
+      <section id="panel" aria-label="Controls">
+        <div id="sliders"></div>
+        <label class="row" for="quality">Quality
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="ultra">Ultra</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="fast">Fast</option>
+          </select>
+        </label>
+        <label class="row"><span>Auto-orbit <kbd>Space</kbd></span><input id="auto-orbit" type="checkbox" checked /></label>
+        <button id="fly-through" hidden>Fly through</button>
+        <button id="reset">Reset controls</button>
+      </section>
+
+      <section id="flight" aria-label="Probe controls" hidden>
+        <canvas id="map" width="320" height="320" aria-label="Orbit map, seen from above the disk"></canvas>
+        <div class="burns">
+          <button data-burn="w"><kbd>W</kbd> Prograde</button>
+          <button data-burn="a"><kbd>A</kbd> Inward</button>
+          <button data-burn="q"><kbd>Q</kbd> Tilt up</button>
+          <button data-burn="s"><kbd>S</kbd> Retrograde</button>
+          <button data-burn="d"><kbd>D</kbd> Outward</button>
+          <button data-burn="e"><kbd>E</kbd> Tilt down</button>
+        </div>
+        <div class="moves">
+          <button id="circular">Stable circular orbit</button>
+          <button id="slingshot">Slingshot periapsis</button>
+          <button id="camera-view">Cockpit view <kbd>V</kbd></button>
+        </div>
+      </section>
+
+      <nav id="presets" aria-label="Scenes"></nav>
+    </main>
+
+    <div id="photo-bar" hidden>
+      <label for="fov">Field of view <output id="fov-value"></output></label>
+      <input id="fov" type="range" min="15" max="100" step="1" />
+      <button id="export">Export PNG</button>
+      <button id="photo-exit">Done</button>
+    </div>
+
+    <p id="message" role="alert"></p>
+  </body>
+</html>
