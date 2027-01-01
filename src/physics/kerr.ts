@@ -26,6 +26,9 @@ export function iscoRadius(spin: number): number {
 /** Equatorial circular photon orbit: 1.5 r_s without spin. Negative spin means retrograde. */
 export const photonOrbitRadius = (spin: number): number => 2 * M * (1 + Math.cos((2 / 3) * Math.acos(-spin)));
 
+/** Impact parameter of light that ends on the photon orbit: closer rays fall in. (3√3/2) r_s without spin. */
+export const criticalImpact = (spin: number): number => M * (6 * Math.cos(Math.acos(-spin) / 3) - spin);
+
 /** Smallest periapsis of an orbit that falls from rest at infinity: 2 r_s without spin. */
 export const marginallyBoundRadius = (spin: number): number => M * (2 - spin + 2 * Math.sqrt(1 - spin));
 

@@ -46,5 +46,5 @@ void main() {
   vec3 dir = normalize(abs(dl) * radial + h / r * around);
   float fp = footprint(dir);
   light += l > 0.0 ? sky(dir, fp, uSky) : sky(dir, fp, uSkyFar);
-  color = vec4(min(light, 200.0), 1.0);
+  color = vec4(min(shifted(light, boost), 200.0), 1.0);
 }

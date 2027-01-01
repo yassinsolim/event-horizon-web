@@ -73,7 +73,7 @@ void main() {
         }
         float beta2 = min(dot(flow, flow), 0.8);
         float g = sqrt(max(1.0 - min(depth, 0.85) - beta2, 0.03)) / (1.0 + dot(flow, v) / length(v));
-        g = pow(g, uDoppler);
+        g = pow(g, uDoppler) * boost;
         float y = p.z / (uThick * (0.5 + gas.g));
         float seen = 1.0 - exp(-gas.r * exp(-y * y) * uDensity * part * h * 1.5 / uThick);
         float heat = 0.35 + 0.8 * gas.b;
@@ -97,6 +97,6 @@ void main() {
   float wave = 2.0 * (uPhase + atan(dir.y, dir.x)) + 9.0 * (1.0 - abs(dir.z));
   dir = normalize(dir + uStrain * 0.022 * vec3(cos(wave), sin(wave), 0.5 * sin(wave)));
   float fp = footprint(dir);
-  if (escaped) light += clear * sky(dir, fp, uSky);
+  if (escaped) light += clear * shifted(sky(dir, fp, uSky), boost);
   color = vec4(min(light, 200.0), 1.0);
 }

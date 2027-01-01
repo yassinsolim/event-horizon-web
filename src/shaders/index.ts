@@ -10,6 +10,8 @@ import noise from './noise.glsl?raw';
 import ship from './ship.frag.glsl?raw';
 import sky from './sky.glsl?raw';
 import skyBake from './skyBake.frag.glsl?raw';
+import stream from './stream.frag.glsl?raw';
+import streamVertex from './stream.vert.glsl?raw';
 import trace from './trace.glsl?raw';
 import up from './up.frag.glsl?raw';
 import wormhole from './wormhole.frag.glsl?raw';
@@ -20,11 +22,14 @@ const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
 const join = (...chunks: string[]) => HEADER + strip(chunks.join('\n'));
 
 export const vertexShader = join(fullscreen);
+/** Programs that draw something else than one triangle over the whole target. */
+export const ownVertexShaders: Partial<Record<ProgramName, string>> = { stream: join(noise, streamVertex) };
 
 export const fragmentShaders = {
   kerr: join(noise, trace, sky, kerr),
   binary: join(noise, trace, sky, binary),
   ellis: join(noise, trace, sky, wormhole),
+  stream: join(noise, stream),
   diskMap: join(noise, diskMap),
   binaryMap: join(noise, binaryMap),
   skyBake: join(noise, skyBake),

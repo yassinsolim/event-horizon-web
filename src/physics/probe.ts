@@ -21,6 +21,8 @@ export interface Probe {
   /** Unit vector from the centre to the ship, and the unit direction of travel. */
   readonly n: Vec3;
   readonly heading: Vec3;
+  /** Velocity over c for a local observer who does not fall, along outward, south and east (see localFrame). */
+  readonly beta: Vec3;
   readout(): ProbeReadout;
   /** Advances by `dt` of coordinate time. */
   step(dt: number): void;

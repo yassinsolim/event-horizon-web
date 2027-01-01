@@ -6,6 +6,7 @@ uniform float uTime;
 uniform float uSpin;
 uniform vec2 uDisk;
 uniform float uSpiral;
+uniform vec2 uRing;         // a young ring instead of a whole disk: radius, or 0 for none, and amount
 
 // Each layer shears with the orbits for one life, unseen at both ends of it. Two layers overlap.
 const float LIFE = 46.0;
@@ -41,5 +42,9 @@ void main() {
   float gas = smoothstep(0.28, 0.82, n.x + 0.34 * (n.y - 0.5) + uSpiral * 0.16 * (arms - 0.5));
   float edge = smoothstep(0.0, 0.05, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y + 0.22 * (n.z - 0.5)));
   float density = (0.07 + 1.15 * gas * gas + 0.10 * n.y) * edge;
+  if (uRing.x > 0.0) {
+    float off = log(r / uRing.x) / 0.3;
+    density *= uRing.y * exp(-off * off);
+  }
   color = vec4(density, n.z, clamp(gas * 0.72 + n.y * 0.5 - 0.08, 0.0, 1.0), 1.0);
 }

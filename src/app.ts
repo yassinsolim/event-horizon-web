@@ -1,9 +1,11 @@
 import { SoundEngine } from './audio/engine';
 import { BinaryProbe, binaryAt } from './physics/binary';
 import { EllisProbe } from './physics/ellisProbe';
-import { horizonRadius, iscoRadius, photonOrbitRadius, zamo } from './physics/kerr';
+import { criticalImpact, dopplerFactor, horizonRadius, iscoRadius, photonOrbitRadius, zamo } from './physics/kerr';
 import { KerrProbe } from './physics/kerrProbe';
+import { MAX_BETA } from './physics/lorentz';
 import type { Probe, ProbeReadout } from './physics/probe';
+import { DURATION, Disruption, type TdePhase } from './physics/tde';
 import type { Vec3 } from './physics/vec';
 import { PRESETS, THROAT, type Preset, type PresetId, type Settings } from './presets';
 import { FlightCamera, ObservatoryCamera } from './render/camera';
@@ -11,6 +13,7 @@ import { QualityControl, type Quality } from './render/quality';
 import { Renderer, type Scene } from './render/renderer';
 import { formatClock, formatDuration, formatHourAboard, formatNumber } from './ui/format';
 import { OrbitMap } from './ui/map';
+import { RayDiagram } from './ui/rayDiagram';
 
 type Mode = 'observatory' | 'flight';
 
@@ -40,6 +43,13 @@ const KEYS: Record<string, [axis: 0 | 1 | 2, sign: 1 | -1]> = { w: [0, 1], s: [0
 /** Ship acceleration, in c per second of wall time. */
 const THRUST = 0.055;
 const FALL_SECONDS = 2.8;
+const PHASES: Record<TdePhase, string> = {
+  approach: 'The star falls in',
+  stretch: 'Past the Roche radius: torn',
+  stream: 'The stream wraps the hole',
+  flare: 'Debris collides: flare',
+  disk: 'A new disk settles',
+};
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -71,6 +81,14 @@ export class App {
   private readout: ProbeReadout = { r: 1, speed: 0, dilation: 1, redshift: 0 };
   private messageUntil = 0;
   private burns = 0;
+  /** Whether the flight view shows what the moving ship sees, and not a camera hovering next to it. */
+  private lorentz = true;
+  private diagram = new RayDiagram($<HTMLCanvasElement>('ray-diagram'));
+  /** Impact parameter of the ray picked in the diagram. */
+  private impact = 3.2;
+  /** The torn star, and how far into it we are in r_s / c. */
+  private disruption: Disruption | null = null;
+  private event = 0;
 
   constructor() {
     this.renderer = new Renderer($<HTMLCanvasElement>('view'));
@@ -149,6 +167,25 @@ export class App {
       button.onpointerup = button.onpointercancel = release;
       button.oncontextmenu = (e) => e.preventDefault();
     }
+    $<HTMLInputElement>('lorentz').checked = this.lorentz;
+    $<HTMLInputElement>('lorentz').onchange = (e) => { this.lorentz = (e.target as HTMLInputElement).checked; };
+    $('rays-toggle').onclick = () => this.showRays($('rays').hidden === true);
+    $('rays-close').onclick = () => this.showRays(false);
+    $<HTMLInputElement>('impact').oninput = (e) => { this.impact = Number((e.target as HTMLInputElement).value); };
+    const diagram = $<HTMLCanvasElement>('ray-diagram');
+    const pick = (e: PointerEvent) => {
+      const box = diagram.getBoundingClientRect();
+      this.impact = this.diagram.impactAt((e.clientY - box.top) / box.height);
+      $<HTMLInputElement>('impact').value = String(this.impact);
+    };
+    diagram.onpointerdown = (e) => {
+      diagram.setPointerCapture(e.pointerId);
+      pick(e);
+    };
+    diagram.onpointermove = (e) => { if (e.buttons) pick(e); };
+    $('tde-replay').onclick = () => { this.event = 0; };
+    $<HTMLInputElement>('tde-scrub').max = String(DURATION);
+    $<HTMLInputElement>('tde-scrub').oninput = (e) => { this.event = Number((e.target as HTMLInputElement).value); };
     this.showPanel(innerWidth > 900);
   }
 
@@ -207,6 +244,8 @@ export class App {
       else if (key === 'escape' && this.photo) this.setPhoto(false);
       else if (key === 'm') void this.toggleSound();
       else if (key === 'v' && this.mode === 'flight') this.switchView();
+      else if (key === 'l' && this.mode === 'flight') $('lorentz').click();
+      else if (key === 'g') this.showRays($('rays').hidden === true);
       else if (key === ' ' && !(e.target as HTMLElement).closest('button, input')) {
         e.preventDefault();
         $('auto-orbit').click();
@@ -283,6 +322,11 @@ export class App {
     for (const spec of SLIDERS) {
       document.querySelector<HTMLElement>(`[data-setting="${spec.key}"]`)!.parentElement!.hidden = spec.not?.includes(preset.id) ?? false;
     }
+    this.event = 0;
+    this.disruption = preset.id === 'tde' ? new Disruption(this.settings.spin) : null;
+    $('tde').hidden = !this.disruption;
+    $('rays-toggle').hidden = preset.metric !== 'kerr';
+    this.showRays(!$('rays').hidden);
     if (this.mode === 'flight') this.launch();
   }
 
@@ -352,6 +396,11 @@ export class App {
     }
 
     const step = dt * this.settings.warp;
+    if (this.disruption) {
+      // Another spin is another spacetime, in which the star takes another path.
+      if (this.disruption.spin !== this.settings.spin) this.disruption = new Disruption(this.settings.spin);
+      this.event = Math.min(DURATION, this.event + step);
+    }
     const thrust = this.fly(dt, step);
     this.orbit.auto = this.autoOrbit && this.mode === 'observatory';
     this.orbit.update(dt);
@@ -368,6 +417,7 @@ export class App {
     });
     if (this.frames % 5 === 1) this.showTelemetry();
     if (this.probe && this.frames % 2 === 0) this.map.draw(this.probe, this.preset.metric, this.settings.spin);
+    if (!$('rays').hidden && this.frames % 2 === 1) this.drawRays();
   };
 
   /** Canvas size and the share of it to trace. The canvas never has more pixels than the screen. */
@@ -422,12 +472,13 @@ export class App {
       const nearest = preset.metric === 'kerr' ? horizonRadius(settings.spin) * 1.04 : preset.metric === 'binary' ? 1.3 : -Infinity;
       const r = probe.readout().r;
       const radius = preset.metric === 'ellis' ? (probe as EllisProbe).radius : r;
-      ({ camera, ship } = this.flight.view(probe, r, radius, nearest));
+      ({ camera, ship } = this.flight.view(probe, r, radius, nearest, this.lorentz));
       if (this.fallStart !== null && this.wall - this.fallStart > FALL_SECONDS * 0.4) ship = null;
     }
     return {
       preset, settings, camera, ship, thrust, fov: this.fov, time: this.time, clock: this.wall,
       binary: preset.metric === 'binary' ? binaryAt(this.time) : null,
+      tde: this.disruption?.at(this.event) ?? null,
       fall: this.fallStart === null ? 0 : Math.min(1, (this.wall - this.fallStart) / FALL_SECONDS),
       fade: this.fade,
     };
@@ -466,6 +517,15 @@ export class App {
     set('t-dil', formatNumber(readout.dilation, readout.dilation < 100 ? 4 : 1));
     set('t-z', formatNumber(readout.redshift, readout.redshift < 100 ? 4 : 1));
     set('t-fps', String(Math.round(this.fps)));
+    if (this.probe) {
+      const beta = Math.min(readout.speed, MAX_BETA);
+      set('boost', `Light ahead ×${dopplerFactor(beta, 1).toFixed(2)}, behind ×${dopplerFactor(beta, -1).toFixed(2)}`);
+    }
+    if (this.disruption) {
+      set('tde-phase', PHASES[this.disruption.phaseAt(this.event)]);
+      set('tde-time', formatDuration(this.event * preset.unitSeconds));
+      $<HTMLInputElement>('tde-scrub').value = String(this.event);
+    }
     const [text, danger] = this.warning();
     set('alert', text);
     $('alert').classList.toggle('danger', danger);
@@ -492,6 +552,26 @@ export class App {
     return ['', false];
   }
 
+  private showRays(open: boolean): void {
+    const on = open && this.preset.metric === 'kerr';
+    $('rays').hidden = !on;
+    $('rays-toggle').setAttribute('aria-expanded', String(on));
+    document.body.classList.toggle('rays-open', on);
+  }
+
+  private drawRays(): void {
+    const { spin } = this.settings;
+    const ray = this.diagram.update(spin, this.impact);
+    this.diagram.draw(this.wall);
+    const degrees = (ray.deflection * 180) / Math.PI;
+    $('ray-b').textContent = `${formatNumber(ray.b, 2)} r\u209b`;
+    $('ray-fate').textContent = ray.captured ? 'Captured' : `Bent by ${degrees.toFixed(degrees < 100 ? 1 : 0)}°`;
+    $('ray-fate').classList.toggle('captured', ray.captured);
+    $('ray-critical').textContent = `${formatNumber(-criticalImpact(-spin), 2)} to ${formatNumber(criticalImpact(spin), 2)} r\u209b`;
+    $('ray-photon').textContent = [...new Set([spin, -spin].map((s) => photonOrbitRadius(s).toFixed(2)))].join(' and ') + ' r\u209b';
+    $('ray-isco').textContent = `${iscoRadius(spin).toFixed(2)} r\u209b`;
+  }
+
   private exportPng(): void {
     const canvas = $<HTMLCanvasElement>('view');
     const ratio = Math.max(1, Math.min(2, devicePixelRatio || 1));
@@ -515,6 +595,9 @@ export class App {
       settings: { ...this.settings }, falling: this.fallStart !== null, burns: this.burns, traced: this.renderer.traced,
       merged: this.preset.metric === 'binary' && binaryAt(this.time).merged, distance: this.orbit.distance,
       glError: this.renderer.error, device: this.renderer.device, sound: this.sound.state,
+      lorentz: this.lorentz, beta: this.compose([0, 0, 0]).camera.beta,
+      tde: this.disruption && { time: this.event, phase: this.disruption.phaseAt(this.event), flare: this.disruption.at(this.event).flare },
+      ray: $('rays').hidden ? null : { ...this.diagram.update(this.settings.spin, this.impact), points: undefined },
     };
   }
 }

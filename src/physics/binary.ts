@@ -1,6 +1,6 @@
 import { M } from './kerr';
 import { MAX_RANGE, type Probe, type ProbeReadout, type ProbeStatus } from './probe';
-import { add, cross, dot, length, normalize, reject, scale, type Vec3 } from './vec';
+import { add, cross, dot, into, length, localFrame, normalize, reject, scale, type Vec3 } from './vec';
 
 /** Schwarzschild radii of the two holes. Together they make 1, the unit of length. */
 export const BINARY_RS = [0.58, 0.42] as const;
@@ -92,6 +92,10 @@ export class BinaryProbe implements Probe {
   readout(): ProbeReadout {
     const dilation = 1 / this.rate();
     return { r: length(this.x), speed: length(this.v), dilation, redshift: dilation - 1 };
+  }
+
+  get beta(): Vec3 {
+    return into(localFrame(this.n), this.v);
   }
 
   private acceleration(x: Vec3, t: number): Vec3 {
