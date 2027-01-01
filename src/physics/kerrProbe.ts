@@ -164,6 +164,22 @@ export class KerrProbe implements Probe {
     return { r, speed: Math.sqrt(Math.max(0, 1 - 1 / (gamma * gamma))), dilation, redshift: dilation - 1 };
   }
 
+  get beta(): Vec3 {
+    const r = this.r;
+    const c = this.s[2] / r;
+    const { alpha, omega } = zamo(r, c, this.spin);
+    if (!(alpha > 0)) return [-1, 0, 0];
+    const sine = Math.max(1e-6, Math.sqrt(1 - c * c));
+    const a2 = this.a * this.a;
+    const sigma = r * r + a2 * c * c;
+    const delta = r * r - 2 * M * r + a2;
+    const A = (r * r + a2) ** 2 - delta * a2 * sine * sine;
+    const gamma = (this.E - omega * this.L) / alpha;
+    const rate = this.radialRate();
+    const polar = (c * rate - this.velocity()[3]) / (r * sine);
+    return [(rate * Math.sqrt(sigma / delta)) / gamma, (polar * Math.sqrt(sigma)) / gamma, this.L / (Math.sqrt(A / sigma) * sine * gamma)];
+  }
+
   step(dt: number): void {
     const horizon = horizonRadius(this.spin);
     let left = dt;

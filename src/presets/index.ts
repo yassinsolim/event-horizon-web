@@ -1,7 +1,8 @@
 import { SOLAR_MASS, schwarzschildRadius, C } from '../physics/kerr';
+import { HOLE_MASS } from '../physics/tde';
 import type { Vec3 } from '../physics/vec';
 
-export type PresetId = 'gargantua' | 'm87' | 'sgra' | 'binary' | 'wormhole';
+export type PresetId = 'gargantua' | 'm87' | 'sgra' | 'binary' | 'wormhole' | 'tde';
 export type Metric = 'kerr' | 'binary' | 'ellis';
 
 /** Colours of a procedural sky. Linear RGB. */
@@ -134,6 +135,22 @@ export const PRESETS: readonly Preset[] = [
     probeRadius: 12,
     sky: { seed: 42, haze: [0.2, 0.11, 0.03], glow: [0.75, 0.42, 0.12], accent: [0.45, 0.14, 0.06], band: 1, stars: 1 },
     farSky: { seed: 57, haze: [0.04, 0.07, 0.2], glow: [0.1, 0.5, 0.65], accent: [0.42, 0.13, 0.65], band: 1, stars: 1.2 },
+    orbitingStars: 0,
+  },
+  {
+    id: 'tde',
+    name: 'Tidal disruption',
+    short: 'A star torn apart',
+    blurb: 'A blue star of 5 Suns comes too close to 10 million. Tides pull it into a stream that wraps the hole and flares.',
+    metric: 'kerr',
+    unitSeconds: massSeconds(HOLE_MASS),
+    settings: { ...base, spin: 0.6, temperature: 9500, density: 2, bloom: 1, warp: 10 },
+    disk: { outer: 18, thickness: 0.05 },
+    jet: 0,
+    exposure: 1,
+    camera: { distance: 25, elevation: 0.55, fov: 48 },
+    probeRadius: 14,
+    sky: { seed: 64, haze: [0.05, 0.05, 0.09], glow: [0.13, 0.12, 0.17], accent: [0.05, 0.1, 0.16], band: 0.7, stars: 1.1 },
     orbitingStars: 0,
   },
 ];

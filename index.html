@@ -26,6 +26,7 @@
         <button id="sound" aria-pressed="false">Sound off</button>
         <label id="volume-box" hidden><span class="sr">Volume</span><input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" /></label>
         <button id="photo">Photo <kbd>P</kbd></button>
+        <button id="rays-toggle" aria-expanded="false" aria-controls="rays">Light paths <kbd>G</kbd></button>
         <button id="panel-toggle" aria-expanded="true" aria-controls="panel">Controls</button>
       </div>
 
@@ -75,7 +76,28 @@
           <button id="circular">Stable circular orbit</button>
           <button id="slingshot">Slingshot periapsis</button>
           <button id="camera-view">Cockpit view <kbd>V</kbd></button>
+          <label class="row"><span>Lorentz-boosted view <kbd>L</kbd></span><input id="lorentz" type="checkbox" /><output id="boost"></output></label>
         </div>
+      </section>
+
+      <section id="rays" aria-label="Light paths in the equatorial plane" hidden>
+        <header><h2>Light paths from above</h2><button id="rays-close" aria-label="Close light paths">Close</button></header>
+        <canvas id="ray-diagram" width="520" height="520" aria-label="Parallel rays coming in from the right and bending around the hole. Drag to pick a ray."></canvas>
+        <label class="slider"><span>Your ray passes at b</span><output id="ray-b"></output><input id="impact" type="range" min="-8" max="8" step="0.01" value="3.2" /></label>
+        <p id="ray-fate" role="status"></p>
+        <dl>
+          <div><dt><i class="key captured"></i>Captured, b from</dt><dd id="ray-critical"></dd></div>
+          <div><dt><i class="key ring"></i>Einstein ring at the eye</dt><dd></dd></div>
+          <div><dt><i class="key critical"></i>Circling the photon orbit</dt><dd></dd></div>
+          <div><dt><i class="key photon"></i>Photon orbit</dt><dd id="ray-photon"></dd></div>
+          <div><dt><i class="key isco"></i>ISCO</dt><dd id="ray-isco"></dd></div>
+        </dl>
+      </section>
+
+      <section id="tde" aria-label="Tidal disruption" hidden>
+        <button id="tde-replay">Replay</button>
+        <label for="tde-scrub"><span id="tde-phase"></span><output id="tde-time"></output></label>
+        <input id="tde-scrub" type="range" min="0" step="0.5" value="0" />
       </section>
 
       <nav id="presets" aria-label="Scenes"></nav>

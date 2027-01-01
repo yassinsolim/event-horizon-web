@@ -11,6 +11,7 @@
  * Without spin the first line is the textbook d²u/dφ² = -u + (3/2) r_s u². On top of this the frame turns by
  * ψ' = a (r - a L) / Δ.
  */
+import { criticalImpact, horizonRadius } from './kerr';
 import type { Vec3 } from './vec';
 
 export interface KerrRay {
@@ -81,6 +82,69 @@ export function traceKerrRay(ray: KerrRay, step = 0.01, maxSteps = 200_000): num
     angle += turn;
   }
   return null;
+}
+
+export interface LightPath {
+  b: number;
+  captured: boolean;
+  /** Total bend in radians; 0 if captured. */
+  deflection: number;
+  /** x, y pairs in the equatorial plane. */
+  points: number[];
+}
+
+/**
+ * Light from infinity on the +x side, moving toward -x in the equatorial plane at y = b, seen from above the north
+ * pole. Keeps the points within about `reach` of the hole.
+ */
+export function lightPath(b: number, spin: number, reach: number): LightPath {
+  const ray = equatorialRay(b, spin);
+  const edge = 1 / horizonRadius(spin);
+  const h = 0.01 / Math.sqrt(b * b + 3);
+  const points: number[] = [];
+  for (;;) {
+    stepKerrRay(ray, h);
+    if (ray.u >= edge * 0.995) return { b, captured: true, deflection: 0, points };
+    if (ray.u <= 0) break;
+    const r = 1 / ray.u;
+    if (r > 2 * reach) continue;
+    const phi = Math.atan2(ray.n[1], ray.n[0]) + ray.psi;
+    points.push(r * Math.cos(phi), r * Math.sin(phi));
+  }
+  const turn = traceKerrRay(equatorialRay(b, spin)) ?? 0;
+  return { b, captured: false, deflection: Math.abs(turn) - Math.PI, points };
+}
+
+/**
+ * Impact parameter of the light that an eye at distance `eye` straight behind the hole sees as an Einstein ring.
+ * `side` is 1 for light that passes with the spin, -1 against it.
+ */
+export function ringImpact(spin: number, side: 1 | -1, eye: number): number {
+  /** Distance at which the ray first crosses the axis behind the hole. */
+  const crossing = (b: number): number => {
+    const ray = equatorialRay(b, spin);
+    const h = 0.01 / Math.sqrt(b * b + 3);
+    const edge = 1 / horizonRadius(spin);
+    let angle = 0;
+    for (;;) {
+      const { u, psi } = ray;
+      const [x, y] = ray.n;
+      stepKerrRay(ray, h);
+      if (ray.u >= edge) return 0;
+      const turn = side * (Math.atan2(x * ray.n[1] - y * ray.n[0], x * ray.n[0] + y * ray.n[1]) + ray.psi - psi);
+      if (angle + turn >= Math.PI) return 1 / Math.max(1e-9, u + ((ray.u - u) * (Math.PI - angle)) / turn);
+      if (ray.u <= 0) return Infinity;
+      angle += turn;
+    }
+  };
+  let lo = criticalImpact(side * spin);
+  let hi = lo + 2 * Math.sqrt(eye) + 4;
+  for (let i = 0; i < 40; i++) {
+    const b = (lo + hi) / 2;
+    if (crossing(side * b) < eye) lo = b;
+    else hi = b;
+  }
+  return side * lo;
 }
 
 /** Ellis wormhole ds² = -dt² + dl² + (b² + l²) dΩ²: l > 0 is one universe, l < 0 the other. */

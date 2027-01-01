@@ -13,6 +13,7 @@ const SCENES = [
   ['sgra', 24, 1.02151],
   ['binary', 23, Math.sqrt(23 / 22)],
   ['wormhole', 11, 1],
+  ['tde', 25, 1.02062],
 ] as const;
 
 mkdirSync(SHOTS, { recursive: true });
@@ -70,7 +71,7 @@ async function picture(page: Page) {
   }, png);
 }
 
-test('shows all five scenes with live, finite telemetry', async ({ page }) => {
+test('shows all six scenes with live, finite telemetry', async ({ page }) => {
   await open(page);
   for (const [id, distance, dilation] of SCENES) {
     await page.click(`[data-preset="${id}"]`);
@@ -128,6 +129,91 @@ test('flies the probe: burn, circular orbit, slingshot', async ({ page }) => {
   await page.keyboard.press('v');
   await frames(page, 5);
   await shot(page, 'probe-cockpit');
+});
+
+test('boosts the view of the moving ship, and turns that off', async ({ page }) => {
+  await open(page, 'sgra');
+  await page.keyboard.press('f');
+  await page.keyboard.press('v');
+  await page.click('#slingshot');
+  await expect.poll(async () => (await inspect(page)).readout.speed, { timeout: 240_000 }).toBeGreaterThan(0.4);
+  await page.locator('[data-setting="warp"]').evaluate((input: HTMLInputElement) => { input.value = '0'; input.dispatchEvent(new Event('input')); });
+  await frames(page, 2);
+  const moving = await inspect(page);
+  expect(moving.lorentz).toBe(true);
+  expect(Math.hypot(...moving.beta)).toBeCloseTo(moving.readout.speed, 6);
+  await expect(page.locator('#boost')).toHaveText(/^Light ahead ×[1-9]\.\d\d, behind ×0\.\d\d$/);
+  await shot(page, 'lorentz-on');
+  const boosted = await picture(page);
+
+  await page.click('#lorentz');
+  await frames(page, 2);
+  expect((await inspect(page)).beta).toEqual([0, 0, 0]);
+  await shot(page, 'lorentz-off');
+  const hovering = await picture(page);
+  // Falling inward, the ship sees the shadow ahead shrink.
+  expect(boosted.dark).toBeLessThan(hovering.dark * 0.9);
+  await page.keyboard.press('l');
+  expect((await inspect(page)).lorentz).toBe(true);
+});
+
+test('tears a star apart, scrubs and replays it', async ({ page }) => {
+  await open(page, 'tde');
+  await slide(page, 'warp', 0);
+  const scrub = page.locator('#tde-scrub');
+  for (const [time, phase, text] of [[30, 'approach', 'falls in'], [88, 'stretch', 'Roche'], [135, 'stream', 'wraps'], [215, 'flare', 'flare'], [460, 'disk', 'disk']] as const) {
+    await scrub.fill(String(time));
+    await frames(page, 6);
+    expect((await inspect(page)).tde).toMatchObject({ time, phase });
+    await expect(page.locator('#tde-phase')).toContainText(text);
+    expect((await inspect(page)).glError).toBe(0);
+    expect((await picture(page)).brightest).toBeGreaterThan(150);
+    await shot(page, `tde-${phase}`);
+  }
+  await page.click('#tde-replay');
+  await expect.poll(async () => (await inspect(page)).tde?.time).toBe(0);
+  await slide(page, 'warp', 30);
+  await expect.poll(async () => (await inspect(page)).tde!.time, { timeout: 240_000 }).toBeGreaterThan(5);
+
+  // On a laptop screen, in flight and with the light paths open, no panel covers another.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('#mode-flight');
+  await page.keyboard.press('g');
+  await frames(page, 2);
+  const boxes = (await Promise.all(['#flight', '#rays', '#tde', '#presets', '#actions'].map((id) => page.locator(id).boundingBox()))).map((box) => box!);
+  boxes.forEach((a, i) => {
+    for (const b of boxes.slice(i + 1)) {
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect(apart, `${JSON.stringify(a)} and ${JSON.stringify(b)}`).toBe(true);
+    }
+  });
+});
+
+test('draws light paths for the current spin', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('g');
+  await expect(page.locator('#rays')).toBeVisible();
+  await slide(page, 'spin', 0);
+  await page.locator('#impact').fill('2.55');
+  await expect(page.locator('#ray-fate')).toHaveText('Captured', { timeout: 60_000 });
+  await expect(page.locator('#ray-critical')).toContainText('2.60');
+  await expect(page.locator('#ray-isco')).toContainText('3.00');
+  await expect(page.locator('#ray-photon')).toHaveText('1.50 rₛ');
+  await page.locator('#impact').fill('2.65');
+  await expect(page.locator('#ray-fate')).toHaveText(/^Bent by \d+/, { timeout: 60_000 });
+  // With spin the light that goes along with it gets closer before it is lost.
+  await slide(page, 'spin', 0.9);
+  await expect(page.locator('#ray-critical')).toContainText('1.42', { timeout: 60_000 });
+  await shot(page, 'light-paths');
+  // Nothing covers the panel.
+  const rays = (await page.locator('#rays').boundingBox())!;
+  expect(rays.y + rays.height).toBeLessThanOrEqual((await page.locator('#presets').boundingBox())!.y);
+  await page.locator('#ray-diagram').click({ position: { x: 100, y: 20 } });
+  expect((await inspect(page)).ray!.b).toBeGreaterThan(6);
+  await page.click('#rays-close');
+  await expect(page.locator('#rays')).toBeHidden();
+  await page.click('[data-preset="wormhole"]');
+  await expect(page.locator('#rays-toggle')).toBeHidden({ timeout: 60_000 });
 });
 
 test('loses the probe through the horizon and launches another', async ({ page }) => {
@@ -214,4 +300,21 @@ test('fits a phone', async ({ page }) => {
   await shot(page, 'phone');
   await page.click('#panel-toggle');
   await expect(page.locator('#flight')).toBeHidden();
+  await page.click('#panel-toggle');
+  const flight = (await page.locator('#flight').boundingBox())!;
+  expect(flight.y + flight.height).toBeLessThanOrEqual((await page.locator('#telemetry').boundingBox())!.y);
+  await page.click('#mode-observe');
+
+  await page.click('[data-preset="tde"]');
+  await expect(page.locator('#tde')).toBeVisible({ timeout: 60_000 });
+  const scrubber = (await page.locator('#tde').boundingBox())!;
+  const telemetry = (await page.locator('#telemetry').boundingBox())!;
+  expect(telemetry.y + telemetry.height).toBeLessThanOrEqual(scrubber.y);
+  await page.click('#rays-toggle');
+  await frames(page, 3);
+  const rays = (await page.locator('#rays').boundingBox())!;
+  expect(rays.y).toBeGreaterThanOrEqual(row.y + row.height);
+  expect(rays.y + rays.height).toBeLessThanOrEqual(scrubber.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await shot(page, 'phone-tde');
 });

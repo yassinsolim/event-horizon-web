@@ -102,6 +102,28 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--ember); 
 .burns button { padding: 7px 4px; font-size: 0.87rem; touch-action: none; user-select: none; -webkit-user-select: none; }
 .burns button.firing { background: #7fc4ff; border-color: #7fc4ff; color: #06121c; }
 .moves { display: grid; gap: 4px; }
+.moves .row { flex-wrap: wrap; padding: 6px 10px; background: rgb(12 10 13 / 0.9); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+#boost { flex: 1 0 100%; color: var(--soft); }
+
+#rays { left: calc(var(--edge) + 304px); bottom: calc(var(--edge) + 64px); width: 284px; padding: 12px 14px; display: grid; gap: 8px; pointer-events: auto; background: rgb(12 10 13 / 0.9); border: 1px solid var(--line); border-radius: 6px; }
+#rays header { display: flex; justify-content: space-between; align-items: center; }
+#rays h2 { font-size: 1rem; font-weight: 600; }
+#rays header button { padding: 3px 10px; }
+#ray-diagram { width: 100%; aspect-ratio: 1; touch-action: none; cursor: ns-resize; }
+#ray-fate { color: #7fc4ff; font-weight: 600; }
+#ray-fate.captured { color: var(--danger); }
+.key { display: inline-block; width: 18px; margin-right: 8px; vertical-align: middle; border-top: 3px solid; }
+.key.captured { color: #ff6a4a; }
+.key.ring { color: #ffb061; }
+.key.critical { color: #d6a8ff; }
+.key.photon { color: var(--ink); border-top-style: dashed; }
+.key.isco { color: #8fd6a0; border-top-style: dotted; }
+
+#tde { left: 50%; translate: -50% 0; bottom: calc(var(--edge) + 64px); width: min(400px, 100vw - 2 * var(--edge)); padding: 10px 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+body.rays-open #tde { left: calc(var(--edge) + 600px); translate: none; }
+#tde button { grid-row: span 2; }
+#tde label { display: flex; justify-content: space-between; }
+#tde output { color: var(--ember); }
 
 #photo-bar {
   position: fixed;
@@ -122,14 +144,17 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--ember); 
 
 #message { position: fixed; top: 22%; left: 50%; translate: -50% 0; max-width: min(90vw, 460px); text-align: center; font-size: 1.15rem; text-shadow: 0 0 12px #000, 0 0 4px #000; pointer-events: none; }
 
-@media (max-width: 1240px) {
+/* Six scenes do not fit between the side panels below this width: they get a full-width bar. */
+@media (max-width: 1500px) {
   #presets small { display: none; }
-}
-
-@media (max-width: 1040px) {
   #presets { left: 0; right: 0; bottom: 0; translate: none; overflow-x: auto; pointer-events: auto; padding: 0 0 env(safe-area-inset-bottom); background: var(--panel); }
   #presets button { flex: 1 0 auto; border-radius: 0 !important; border-width: 1px 0 0; text-align: center; padding: 12px 14px; }
-  #telemetry, #flight { bottom: 62px; }
+  #telemetry, #flight, #rays, #tde { bottom: 62px; }
+  /* The scrubber gets a row of its own, and the light paths take the place of the readouts. */
+  #hud:has(#tde:not([hidden])) :is(#telemetry, #flight, #rays) { bottom: 142px; }
+  #rays { left: var(--edge); max-height: calc(100dvh - 250px); overflow-y: auto; }
+  body.rays-open #telemetry { display: none; }
+  body.rays-open #tde { left: 50%; translate: -50% 0; }
   #panel { max-height: calc(100dvh - var(--edge) * 2 - 170px); }
 }
 
@@ -156,6 +181,11 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--ember); 
   .moves button { padding: 6px 8px; }
   .burns { grid-column: 1 / -1; order: 3; }
   .burns button { padding: 11px 2px; }
+  #rays { width: auto; right: var(--edge); }
+  #rays dl { display: block; }
+  #ray-diagram { width: min(100%, 300px); justify-self: center; }
+  body.rays-open #flight { display: none; }
+  #hud:has(#tde:not([hidden])) #flight { bottom: auto; }
 }
 
 @media (max-height: 640px) and (min-width: 681px) {

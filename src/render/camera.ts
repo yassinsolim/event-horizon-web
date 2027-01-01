@@ -1,5 +1,6 @@
+import { limitBeta, toMovingFrame } from '../physics/lorentz';
 import type { Probe } from '../physics/probe';
-import { add, cross, dot, normalize, scale, type Vec3 } from '../physics/vec';
+import { add, cross, into, localFrame, normalize, scale, type Vec3 } from '../physics/vec';
 
 /**
  * A camera at direction `n` and radius `r` from the centre. The columns of `view` are right, up and forward in the
@@ -9,6 +10,8 @@ export interface Camera {
   n: Vec3;
   r: number;
   view: Float32Array;
+  /** Velocity over c in the same local frame. */
+  beta: Vec3;
 }
 
 /** The ship as the camera sees it: position and axes along right, up and forward. */
@@ -20,13 +23,6 @@ export interface ShipView {
 }
 
 type Frame = [Vec3, Vec3, Vec3];
-
-export function localFrame(n: Vec3): Frame {
-  const s = Math.max(Math.hypot(n[0], n[1]), 1e-6);
-  return [n, [(n[2] * n[0]) / s, (n[2] * n[1]) / s, -s], [-n[1] / s, n[0] / s, 0]];
-}
-
-const into = (frame: Frame, v: Vec3): Vec3 => [dot(frame[0], v), dot(frame[1], v), dot(frame[2], v)];
 
 /** Columns right, up, forward for a view direction in the local frame, with north up. */
 function look(forward: Vec3): { matrix: Float32Array; frame: Frame } {
@@ -103,7 +99,10 @@ export class ObservatoryCamera {
   }
 
   get camera(): Camera {
-    return { n: spherical(this.azimuth, this.elevation), r: this.distance, view: look([-Math.cos(this.turn), 0, Math.sin(this.turn)]).matrix };
+    return {
+      n: spherical(this.azimuth, this.elevation), r: this.distance,
+      view: look([-Math.cos(this.turn), 0, Math.sin(this.turn)]).matrix, beta: [0, 0, 0],
+    };
   }
 }
 
@@ -132,13 +131,17 @@ export class FlightCamera {
     this.distance = clamp(this.distance * Math.exp(amount * 0.25), 1.8, 9);
   }
 
-  /** `radius` is the size of the sphere the ship is on; `nearest` keeps the camera outside the horizon. */
-  view(probe: Probe, r: number, radius: number, nearest: number): { camera: Camera; ship: ShipView | null } {
+  /**
+   * `radius` is the size of the sphere the ship is on; `nearest` keeps the camera outside the horizon. `boosted`
+   * shows what a camera that moves with the ship sees, and not one that hovers there.
+   */
+  view(probe: Probe, r: number, radius: number, nearest: number, boosted: boolean): { camera: Camera; ship: ShipView | null } {
     const n = probe.n;
     const frame = localFrame(n);
+    const own: Vec3 = boosted ? limitBeta(probe.beta) : [0, 0, 0];
     if (this.mode === 'cockpit') {
       const f: Vec3 = [-Math.cos(this.lookPitch) * Math.cos(this.lookYaw), -Math.sin(this.lookPitch), -Math.cos(this.lookPitch) * Math.sin(this.lookYaw)];
-      return { camera: { n: safe(n), r: Math.max(r, nearest), view: look(f).matrix }, ship: null };
+      return { camera: { n: safe(n), r: Math.max(r, nearest), view: look(f).matrix, beta: own }, ship: null };
     }
     const d = this.distance;
     const out = d * Math.cos(this.pitch) * Math.cos(this.yaw);
@@ -154,9 +157,15 @@ export class FlightCamera {
     const seen = (world: Vec3) => into(axes, into(camFrame, world));
     const nose = probe.heading;
     const top = normalize(add([0, 0, 1], nose, -nose[2]));
+    // The camera keeps up with the ship. Its local frame is turned a little from the ship's.
+    const beta = into(camFrame, add(add(scale(frame[0], own[0]), frame[1], own[1]), frame[2], own[2]));
     return {
-      camera: { n: camN, r: Math.max(r + out, nearest), view: matrix },
-      ship: { position: into(axes, local), axes: new Float32Array([...seen(nose), ...seen(cross(top, nose)), ...seen(top)]), sun: seen(scale(n, -1)) },
+      camera: { n: camN, r: Math.max(r + out, nearest), view: matrix, beta },
+      ship: {
+        position: into(axes, local),
+        axes: new Float32Array([...seen(nose), ...seen(cross(top, nose)), ...seen(top)]),
+        sun: into(axes, toMovingFrame(beta, into(camFrame, scale(n, -1)))),
+      },
     };
   }
 }

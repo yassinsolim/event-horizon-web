@@ -1,9 +1,10 @@
 import type { BinaryState } from '../physics/binary';
 import { BINARY_RS } from '../physics/binary';
 import { iscoRadius } from '../physics/kerr';
+import { PIECES, STAR_KELVIN, STAR_RADIUS, type TdeState } from '../physics/tde';
 import { normalize, type Vec3 } from '../physics/vec';
 import { THROAT, type Preset, type Settings, type SkyPalette } from '../presets';
-import { fragmentShaders, vertexShader, type ProgramName } from '../shaders';
+import { fragmentShaders, ownVertexShaders, vertexShader, type ProgramName } from '../shaders';
 import type { Camera, ShipView } from './camera';
 import { createTarget, deleteTarget, startProgram, type Format, type Program, type Target } from './gl';
 import type { Level } from './quality';
@@ -20,6 +21,7 @@ export interface Scene {
   ship: ShipView | null;
   thrust: Vec3;
   binary: BinaryState | null;
+  tde: TdeState | null;
   fall: number;
   fade: number;
 }
@@ -66,7 +68,7 @@ export class Renderer {
     this.hdr = float ? { internal: gl.RGBA16F, type: gl.HALF_FLOAT } : this.ldr;
     this.parallel = gl.getExtension('KHR_parallel_shader_compile');
     this.programs = Object.fromEntries(
-      Object.entries(fragmentShaders).map(([name, source]) => [name, startProgram(gl, name, vertexShader, source)]),
+      Object.entries(fragmentShaders).map(([name, source]) => [name, startProgram(gl, name, ownVertexShaders[name as ProgramName] ?? vertexShader, source)]),
     ) as Record<ProgramName, Program>;
     gl.bindVertexArray(gl.createVertexArray());
   }
@@ -74,6 +76,7 @@ export class Renderer {
   /** Whether the driver has finished compiling what this preset needs. */
   ready(preset: Preset): boolean {
     const own: ProgramName[] = preset.metric === 'kerr' ? ['kerr', 'diskMap'] : preset.metric === 'binary' ? ['binary', 'binaryMap'] : ['ellis'];
+    if (preset.id === 'tde') own.push('stream');
     return [...own, 'skyBake', 'ship', 'down', 'up', 'composite', 'fxaa'].every((name) => this.programs[name as ProgramName].done(this.parallel));
   }
 
@@ -86,7 +89,7 @@ export class Renderer {
     return String(this.gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : this.gl.RENDERER));
   }
 
-  private draw(target: Target | null, name: ProgramName, values: Parameters<Program['use']>[0], textures: [string, number, WebGLTexture][] = []): void {
+  private draw(target: Target | null, name: ProgramName, values: Parameters<Program['use']>[0], textures: [string, number, WebGLTexture][] = [], vertices = 3): void {
     const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.buffer : null);
     gl.viewport(0, 0, target ? target.width : this.canvas.width, target ? target.height : this.canvas.height);
@@ -97,7 +100,7 @@ export class Renderer {
       units[uniform] = unit;
     });
     this.programs[name].use({ ...values, ...units });
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawArrays(gl.TRIANGLES, 0, vertices);
   }
 
   private sky(palette: SkyPalette, size: number): WebGLTexture {
@@ -159,12 +162,23 @@ export class Renderer {
     } else {
       this.draw(this.map, 'diskMap', {
         uTime: s.time, uSpin: s.settings.spin, uDisk: this.disk(s), uSpiral: s.preset.id === 'sgra' ? 1.6 : 0.7,
+        uRing: s.tde ? [s.tde.ring.radius, s.tde.ring.amount] : [0, 0],
       });
+      if (s.tde && s.tde.phase !== 'approach') {
+        gl.enable(gl.BLEND);
+        gl.blendEquation(gl.MAX);
+        this.draw(this.map, 'stream', {
+          uPoint: s.tde.points, uGas: s.tde.gas, uDisk: this.disk(s), uThick: s.preset.disk.thickness, uTime: s.time,
+        }, [], (PIECES - 1) * 18);
+        gl.blendEquation(gl.FUNC_ADD);
+        gl.disable(gl.BLEND);
+      }
     }
   }
 
+  /** Inner and outer edge. A torn star's debris has no disk to end at the ISCO. */
   private disk(s: Scene): [number, number] {
-    return [iscoRadius(s.settings.spin), s.preset.disk.outer];
+    return [s.tde ? 1.9 : iscoRadius(s.settings.spin), s.preset.disk.outer];
   }
 
   private binarySpan(s: Scene): number {
@@ -195,7 +209,7 @@ export class Renderer {
     const tan = Math.tan((s.fov * Math.PI) / 360) * Math.max(1, 1.15 / aspect);
     const tans = [tan * aspect, tan];
     const values = {
-      uTan: tans, uView: camera.view, uCamN: camera.n, uCamR: camera.r,
+      uTan: tans, uView: camera.view, uCamN: camera.n, uCamR: camera.r, uBeta: camera.beta,
       uSteps: Math.round(settings.steps * level.steps), uSamples: level.samples,
       uTime: s.time, uFrame: this.frame % 64,
       uTemp: settings.temperature, uDensity: settings.density, uDoppler: settings.doppler,
@@ -204,8 +218,14 @@ export class Renderer {
     };
     const skyTexture: [string, number, WebGLTexture] = ['uSky', gl.TEXTURE_CUBE_MAP, sky];
     if (preset.metric === 'kerr') {
-      this.draw(this.scene, 'kerr', { ...values, uSpin: settings.spin, uDisk: this.disk(s), uThick: preset.disk.thickness, uJet: preset.jet },
-        [skyTexture, ['uMap', gl.TEXTURE_2D, this.map!.texture]]);
+      const star = s.tde?.star;
+      this.draw(this.scene, 'kerr', {
+        ...values, uSpin: settings.spin, uDisk: this.disk(s), uThick: preset.disk.thickness, uJet: preset.jet,
+        // Debris starts as hot as the star and cools as it spreads into a ring.
+        uFlare: s.tde?.flare ?? 0, uOwnHeat: s.tde ? 1.1 - 0.65 * s.tde.ring.amount : 0, uStarKelvin: STAR_KELVIN,
+        uStar: star ? [star.x, star.y, STAR_RADIUS, star.stretch] : [1, 0, 1, 1],
+        uStarMotion: star ? [...star.u, star.whole] : [1, 0, 0, 0],
+      }, [skyTexture, ['uMap', gl.TEXTURE_2D, this.map!.texture]]);
     } else if (preset.metric === 'binary') {
       const b = s.binary!;
       // After the merger both lenses sit at the centre and act as one.

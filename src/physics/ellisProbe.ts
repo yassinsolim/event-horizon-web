@@ -1,6 +1,6 @@
 import { ellisRadius } from './rays';
 import { MAX_RANGE, type Probe, type ProbeReadout, type ProbeStatus } from './probe';
-import { add, cross, dot, length, normalize, reject, scale, type Vec3 } from './vec';
+import { add, cross, dot, into, length, localFrame, normalize, reject, scale, type Vec3 } from './vec';
 
 /**
  * A ship near an Ellis wormhole, ds² = -dt² + dl² + (b² + l²) dΩ². Clocks run alike everywhere, so time dilation comes
@@ -50,6 +50,10 @@ export class EllisProbe implements Probe {
   readout(): ProbeReadout {
     const g = this.gamma;
     return { r: this.l, speed: Math.sqrt(1 - 1 / (g * g)), dilation: g, redshift: g - 1 };
+  }
+
+  get beta(): Vec3 {
+    return scale(into(localFrame(this.n), this.heading), this.readout().speed);
   }
 
   step(dt: number): void {
