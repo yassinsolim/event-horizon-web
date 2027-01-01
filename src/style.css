@@ -135,11 +135,11 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--ember); 
 
 @media (max-width: 680px) {
   :root { font-size: 14px; }
-  #title { max-width: none; right: var(--edge); }
-  h1 { font-size: 1.35rem; }
-  #blurb { display: none; }
-  #actions { top: calc(var(--edge) + 32px); left: var(--edge); right: var(--edge); gap: 5px; justify-content: flex-start; }
-  #actions button { padding: 8px 7px; font-size: 0.93rem; }
+  #title { clip-path: inset(50%); }
+  /* Two full rows, so the height is the same in any font. */
+  #actions { left: var(--edge); right: var(--edge); gap: 5px; }
+  .modes { flex: 1 0 100%; }
+  #actions button { flex: 1; padding: 8px 4px; font-size: 0.93rem; white-space: nowrap; }
   kbd { display: none; }
   #volume-box { display: none; } /* phones have volume keys */
   #telemetry { width: auto; right: var(--edge); }
@@ -148,10 +148,10 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--ember); 
   .hour { margin: 4px 0 6px; padding-bottom: 6px; }
   dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
   #alert { margin-top: 4px; }
-  #panel { top: calc(var(--edge) + 76px); left: var(--edge); width: auto; }
+  #panel { top: calc(var(--edge) + 84px); left: var(--edge); width: auto; }
   body.panel-open #telemetry, body.panel-open #flight { display: none; }
-  #hud:has(#flight:not([hidden])) #panel { max-height: calc(100dvh - 190px); }
-  #flight { top: calc(var(--edge) + 76px); bottom: auto; left: var(--edge); width: auto; grid-template-columns: 112px 1fr; }
+  #hud:has(#flight:not([hidden])) #panel { max-height: calc(100dvh - 198px); }
+  #flight { top: calc(var(--edge) + 84px); bottom: auto; left: var(--edge); width: auto; grid-template-columns: 112px 1fr; }
   #map { width: 112px; height: 112px; justify-self: start; }
   .moves button { padding: 6px 8px; }
   .burns { grid-column: 1 / -1; order: 3; }

@@ -201,11 +201,13 @@ test('plays sound only when asked, and mutes', async ({ page }) => {
 test('fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
+  // Few phones have the first fonts in the list, and the fallbacks are wider.
+  await page.addStyleTag({ content: ':root { font-family: Verdana, "DejaVu Sans", sans-serif }' });
   await page.click('#mode-flight');
   await frames(page, SETTLE);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   for (const id of ['circular', 'slingshot', 'sound', 'photo']) await expect(page.locator(`#${id}`)).toBeInViewport({ ratio: 1 });
-  // The buttons stay on one row, clear of the map below.
+  // The top buttons stay clear of the map below.
   const row = (await page.locator('#actions').boundingBox())!;
   const map = (await page.locator('#map').boundingBox())!;
   expect(row.y + row.height).toBeLessThanOrEqual(map.y);
